@@ -1,0 +1,15 @@
+node_modules/
+dist/
+dev-dist/
+.vercel/
+.env
+.env.*
+!.env.example
+.data/
+data/
+eval/photos/
+eval/results/
+coverage/
+*.log
+*.tsbuildinfo
+.claude/settings.local.json
