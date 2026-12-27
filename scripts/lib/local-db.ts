@@ -34,7 +34,8 @@ export async function startLocalDb(dataDir?: string): Promise<LocalDb> {
   const server = new PGLiteSocketServer({ db: lite, port, host: "127.0.0.1", maxConnections: 10 });
   await server.start();
   const url = `postgresql://postgres:postgres@127.0.0.1:${port}/postgres`;
-  const db = createDb(url);
+  // One connection, because this stand-in mixes up replies when transactions overlap.
+  const db = createDb(url, 1);
   await runMigrations(db);
   return {
     db,

@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { ne } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { sessions, users } from "../../server/db/schema.js";
 import { LOGIN_LIMITS } from "../../server/lib/login-limit.js";
@@ -76,21 +76,26 @@ describe("login", () => {
   });
 });
 
-describe("sign-up is closed", () => {
-  it("has no route that creates an account", async () => {
-    const before = await world.db.select().from(users);
-    const { client } = await login("asha@example.com", PASSWORD, "10.1.0.8");
-    const body = { email: "intruder@example.com", password: PASSWORD, name: "Intruder" };
-    const paths = ["/auth/sign-up", "/auth/signup", "/auth/sign-up/email", "/auth/register", "/users", "/signup", "/register"];
-    for (const who of [world.client("10.1.0.9"), client]) {
-      for (const path of paths) {
-        for (const method of ["POST", "PUT"]) {
-          expect([401, 404]).toContain((await who.send(method, path, body)).status);
-        }
-      }
-    }
-    expect(await world.db.select().from(users)).toHaveLength(before.length);
-    expect(await world.db.select().from(users).where(eq(users.email, body.email))).toHaveLength(0);
+describe("registration", () => {
+  const person = (name: string, patch = {}) => ({ email: `${name}@example.com`, password: PASSWORD, name, ...patch });
+
+  it("takes two accounts, even when several people try at once, then closes", async () => {
+    // One account exists already.
+    expect((await world.client().get("/auth/status")).body).toEqual({ registrationOpen: true });
+    expect((await world.client("10.2.0.1").post("/auth/register", person("short", { password: "too short" }))).status).toBe(400);
+    expect((await world.client("10.2.0.1").post("/auth/register", person("asha"))).status).toBe(409);
+    const names = ["ravi", "intruder", "stranger"];
+    const replies = await Promise.all(names.map((n, i) => world.client(`10.2.1.${i}`).post("/auth/register", person(n))));
+    expect(replies.map((r) => r.status).sort()).toEqual([201, 403, 403]);
+    expect(await world.db.select().from(users)).toHaveLength(2);
+    expect((await world.client().get("/auth/status")).body).toEqual({ registrationOpen: false });
+    expect((await world.client("10.2.0.2").post("/auth/register", person("late"))).body.error.code).toBe("registration_closed");
+  });
+
+  it("logs the new person straight in", async () => {
+    const [second] = await world.db.select().from(users).where(ne(users.email, "asha@example.com"));
+    const { reply } = await login(second?.email ?? "", PASSWORD, "10.2.0.3");
+    expect(reply.body.hasProfile).toBe(false);
   });
 });
 

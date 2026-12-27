@@ -25,6 +25,14 @@ export const loginSchema = z.object({
   password: z.string().min(1).max(256),
 });
 
+/** The app is for two people. Registration closes itself after that. */
+export const MAX_ACCOUNTS = 2;
+export const MIN_PASSWORD_LENGTH = 12;
+export const registerSchema = loginSchema.extend({
+  name: z.string().trim().min(1, "Add your name.").max(40),
+  password: z.string().min(MIN_PASSWORD_LENGTH, `Use at least ${MIN_PASSWORD_LENGTH} characters.`).max(128),
+});
+
 export const profileSchema = z.object({
   heightCm: z.number().min(120).max(230),
   birthDate: localDateSchema,

@@ -1,6 +1,6 @@
+import { MIN_PASSWORD_LENGTH } from "../../shared/api.js";
 import { randomBytes, scrypt, timingSafeEqual } from "node:crypto";
 
-export const MIN_PASSWORD_LENGTH = 12;
 export const MAX_PASSWORD_LENGTH = 128;
 
 const N = 2 ** 16;

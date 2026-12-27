@@ -61,6 +61,18 @@ describe("logging a meal with a photo", () => {
     await me.del(`/meals/${draft.body.id}`);
   });
 
+  it("does not trust a shared food that is far from the AI's figure", async () => {
+    world.ai.reply = async () => ({
+      meal: aiMeal({ items: [{ ...aiMeal().items[0]!, kcal: 400 }] }),
+      model: "test-model",
+      usage: { inputTokens: 1, outputTokens: 1 },
+    });
+    const draft = await me.draft({ description: "rich dal" });
+    const { body } = await me.post(`/meals/${draft.body.id}/analyse`);
+    expect(body.meal.items[0]).toMatchObject({ kcal: 400, source: "ai_estimate" });
+    await me.del(`/meals/${draft.body.id}`);
+  });
+
   it("keeps the photo and the words when the AI fails", async () => {
     world.ai.reply = async () => {
       throw new Error("model is down");
@@ -100,8 +112,7 @@ describe("logging a meal with a photo", () => {
     const other = await readyClient(world, "parallel");
     const drafts = await Promise.all(Array.from({ length: 8 }, () => other.draft({ description: "dal" })));
     const replies = await Promise.all(drafts.map((d) => other.post(`/meals/${d.body.id}/analyse`)));
-    expect(replies.filter((r) => r.status === 200)).toHaveLength(5);
-    expect(replies.filter((r) => r.status === 429)).toHaveLength(3);
+    expect(replies.map((r) => r.status).sort()).toEqual([200, 200, 200, 200, 200, 429, 429, 429]);
   });
 
   it("offers manual entry when no AI key is set", async () => {
@@ -142,7 +153,7 @@ describe("editing and deleting", () => {
   });
 
   it("rejects numbers that make no sense", async () => {
-    const body = (patch: object) => ({ eatenAt: now(), mealType: "snack", items: [item(patch)] });
+    const body = (patch: Record<string, unknown>) => ({ eatenAt: now(), mealType: "snack", items: [item(patch)] });
     expect((await me.post("/meals", body({ kcal: -5 }))).status).toBe(400);
     expect((await me.post("/meals", body({ grams: 1e9 }))).status).toBe(400);
     expect((await me.post("/meals", { ...body({}), items: [] })).status).toBe(400);

@@ -18,7 +18,7 @@ import { withTx } from "../db/retry.js";
 import { aiUsage, foods, meals, userUnits } from "../db/schema.js";
 import { ApiError, badInput, idParam, notFound, parse, readBody } from "../http.js";
 import { isJpeg } from "../lib/photos.js";
-import { foodDto, visibleFoods, type FoodRow } from "../services/foods.js";
+import { visibleFoods, type FoodRow } from "../services/foods.js";
 import { copyItems, itemsFromInput, loadMeal, loadMeals, ownMeal, replaceItems, type NewItem } from "../services/meals.js";
 import { requireProfile, todayFor } from "../services/profile.js";
 
@@ -37,13 +37,27 @@ async function claimAiCall(db: DbLike, userId: string, localDate: string, limit:
   return rows.length > 0;
 }
 
-/** Calories come from the food table when the name matches, otherwise from the AI. */
+/** Past this gap, a shared row probably describes a different dish or portion. */
+const MAX_TABLE_TO_AI_RATIO = 2;
+const MIN_KCAL_TO_COMPARE = 30;
+
+function agrees(tableKcal: number, aiKcal: number): boolean {
+  const [low, high] = [Math.min(tableKcal, aiKcal), Math.max(tableKcal, aiKcal)];
+  return high < MIN_KCAL_TO_COMPARE || high <= low * MAX_TABLE_TO_AI_RATIO;
+}
+
+/**
+ * Calories come from the food table when the name matches, otherwise from the AI.
+ * The user's own foods are always trusted. Shared ones must roughly agree with the AI.
+ */
 function matchItems(ai: AiMeal, table: FoodRow[]): NewItem[] {
   const match = createFoodMatcher(table.map((row) => ({ ...row, isOwn: row.ownerUserId !== null })));
   return ai.items.map((item) => {
-    const food = item.grams > 0 ? match(item.name) : null;
+    const found = item.grams > 0 ? match(item.name) : null;
+    const trusted = found && (found.isOwn || agrees(fromPer100g(found, item.grams).kcal, item.kcal));
+    const food = trusted ? found : null;
     const macros = food
-      ? fromPer100g(foodDto(food), item.grams)
+      ? fromPer100g(food, item.grams)
       : { kcal: Math.round(item.kcal), proteinG: item.protein_g, carbsG: item.carbs_g, fatG: item.fat_g };
     return {
       foodId: food?.id ?? null,

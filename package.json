@@ -10,17 +10,17 @@
     "dev": "tsx scripts/dev.ts",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
-    "test": "vitest run",
-    "test:unit": "vitest run --project unit",
-    "test:db": "vitest run --project db",
+    "test": "node node_modules/vitest/vitest.mjs run",
+    "test:unit": "node node_modules/vitest/vitest.mjs run --project unit",
+    "test:db": "node node_modules/vitest/vitest.mjs run --project db",
     "build": "vite build",
     "preview": "vite preview",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx scripts/migrate.ts",
-    "create-user": "tsx scripts/create-user.ts",
     "reset-password": "tsx scripts/reset-password.ts",
     "import-indb": "tsx scripts/import-indb.ts",
-    "eval": "tsx eval/run.ts"
+    "eval": "tsx eval/run.ts",
+    "check-db": "tsx scripts/check-db.ts"
   },
   "dependencies": {
     "@ai-sdk/anthropic": "^4.0.129",
