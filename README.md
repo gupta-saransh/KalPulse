@@ -21,7 +21,8 @@ npm run dev              # app on port 5173, API on port 8787
 | `ANTHROPIC_API_KEY` | Key from the Claude Console. Set a monthly spend limit there too | Meals can only be entered by hand |
 | `AI_MODEL` | Model ID | `claude-haiku-5-5` |
 | `AI_DAILY_LIMIT` | AI estimates per person per day | 30 |
-| `BLOB_READ_WRITE_TOKEN` | Token of a **private** Vercel Blob store. A store cannot be made private later | No photos when deployed. On a PC they go to `.data/photos` |
+| `BLOB_STORE_ID` | Set by Vercel when you connect a **private** Blob store. Do not type it yourself | No photos when deployed. On a PC they go to `.data/photos` |
+| `BLOB_READ_WRITE_TOKEN` | Only for backup and restore of live photos from a PC. Leave it out of Vercel | Nothing changes on the live site |
 | `CRON_SECRET` | Any long random text. Vercel sends it to the daily clean-up | Abandoned drafts are hidden but not deleted |
 
 For branded, packaged and restaurant food the AI also searches the web. That costs about one cent per search, on top of tokens, and must be allowed in the Anthropic Console. Without it, estimates still work but know less about packs.
@@ -29,7 +30,7 @@ For branded, packaged and restaurant food the AI also searches the web. That cos
 ## Deploy on Vercel
 
 1. Import the repository in Vercel. The settings come from `vercel.json`. Functions run in Mumbai (`bom1`).
-2. Under **Storage**, create a Blob store with **private** access and connect it.
+2. Under **Storage**, create a Blob store with **private** access and connect it. A store cannot be made private later.
 3. Under **Settings > Environment Variables**, add the variables above.
 4. Deploy, open the site and create both accounts. **Do this straight away:** registration is open to anyone until two accounts exist, then the server closes it.
 5. On each iPhone, open the site in Safari, tap **Share > Add to Home Screen**, and log in from the new icon.

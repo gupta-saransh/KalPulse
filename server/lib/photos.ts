@@ -13,17 +13,19 @@ export interface PhotoStore {
 
 const newPath = (userId: string) => `meals/${userId}/${randomUUID()}.jpg`;
 
-function blobStore(token: string): PhotoStore {
+/** Without a token, the package signs in by itself with the connected store and Vercel's own identity. */
+function blobStore(token?: string): PhotoStore {
   const load = () => import("@vercel/blob");
   return {
     async put(userId, bytes) {
       const { put } = await load();
-      const result = await put(newPath(userId), Buffer.from(bytes), {
-        access: "private",
-        contentType: "image/jpeg",
-        token,
-      });
-      return result.pathname;
+      try {
+        const result = await put(newPath(userId), Buffer.from(bytes), { access: "private", contentType: "image/jpeg", token });
+        return result.pathname;
+      } catch (error) {
+        console.error("Photo upload failed:", error instanceof Error ? error.message : "unknown error");
+        throw new ApiError(503, "photo_store_failed", "The photo could not be stored. Try again, or describe the meal in words for now.");
+      }
     },
     async putAt(photoPath, bytes) {
       const { put } = await load();
@@ -81,6 +83,8 @@ function missingStore(): PhotoStore {
 }
 
 export function createPhotoStore(): PhotoStore {
+  // Connecting a store in Vercel sets BLOB_STORE_ID. It wins over a token, which may be old.
+  if (process.env.VERCEL && process.env.BLOB_STORE_ID) return blobStore();
   const token = process.env.BLOB_READ_WRITE_TOKEN;
   if (token) return blobStore(token);
   if (process.env.VERCEL) return missingStore();
