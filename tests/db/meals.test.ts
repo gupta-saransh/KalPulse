@@ -53,7 +53,7 @@ describe("logging a meal with a photo", () => {
     world.ai.reply = async () => ({
       meal: aiMeal({ items: [{ ...aiMeal().items[0]!, name: "Mystery sabzi", kcal: 210 }] }),
       model: "test-model",
-      usage: { inputTokens: 1, outputTokens: 1 },
+      usage: { inputTokens: 1, outputTokens: 1, webSearches: 0 },
     });
     const draft = await me.draft({ description: "sabzi" });
     const { body } = await me.post(`/meals/${draft.body.id}/analyse`);
@@ -65,7 +65,7 @@ describe("logging a meal with a photo", () => {
     world.ai.reply = async () => ({
       meal: aiMeal({ items: [{ ...aiMeal().items[0]!, kcal: 400 }] }),
       model: "test-model",
-      usage: { inputTokens: 1, outputTokens: 1 },
+      usage: { inputTokens: 1, outputTokens: 1, webSearches: 0 },
     });
     const draft = await me.draft({ description: "rich dal" });
     const { body } = await me.post(`/meals/${draft.body.id}/analyse`);
@@ -96,7 +96,7 @@ describe("logging a meal with a photo", () => {
 
   it("stops at the daily AI limit, even when drafts are deleted", async () => {
     const other = await readyClient(world, "limit");
-    world.ai.reply = async () => ({ meal: aiMeal(), model: "m", usage: { inputTokens: 1, outputTokens: 1 } });
+    world.ai.reply = async () => ({ meal: aiMeal(), model: "m", usage: { inputTokens: 1, outputTokens: 1, webSearches: 0 } });
     for (let i = 0; i < 5; i++) {
       const draft = await other.draft({ description: "dal" });
       expect((await other.post(`/meals/${draft.body.id}/analyse`)).status).toBe(200);

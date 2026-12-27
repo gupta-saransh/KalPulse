@@ -24,6 +24,8 @@ npm run dev              # app on port 5173, API on port 8787
 | `BLOB_READ_WRITE_TOKEN` | Token of a **private** Vercel Blob store. A store cannot be made private later | No photos when deployed. On a PC they go to `.data/photos` |
 | `CRON_SECRET` | Any long random text. Vercel sends it to the daily clean-up | Abandoned drafts are hidden but not deleted |
 
+For branded, packaged and restaurant food the AI also searches the web. That costs about one cent per search, on top of tokens, and must be allowed in the Anthropic Console. Without it, estimates still work but know less about packs.
+
 ## Deploy on Vercel
 
 1. Import the repository in Vercel. The settings come from `vercel.json`. Functions run in Mumbai (`bom1`).

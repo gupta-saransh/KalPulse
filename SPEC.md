@@ -244,3 +244,4 @@ Decisions made after this spec was written. Where they differ from the text abov
 - **Food data:** INDB. 179 of its 1,014 rows are left out because their numbers cannot be right, mostly fried dishes that count all the frying oil. A shared food is also skipped when it differs from the AI by more than double.
 - **Extra safety limit:** no calorie deficit below a BMI of 18.5.
 - **Data model:** added `foods.owner_user_id` and `replaces_food_id` (own copies), `profiles.accepted_maintenance_kcal`, `meal_items.position` and `assumption`, `sessions`, `login_attempts` and `ai_usage`.
+- **Web search:** the AI looks up calories and piece weights for branded, packaged and restaurant food, at most twice per estimate. Each search costs about one cent. Home-cooked food is not searched. If search fails, the estimate is made without it.

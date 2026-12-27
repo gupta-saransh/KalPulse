@@ -55,10 +55,13 @@ export type AiMeal = z.infer<typeof aiMealSchema>;
 export interface AnalyseResult {
   meal: AiMeal;
   model: string;
-  usage: { inputTokens: number; outputTokens: number };
+  usage: { inputTokens: number; outputTokens: number; webSearches: number };
 }
 
 export type Analyser = (input: MealPromptInput & { photo: Uint8Array | null }) => Promise<AnalyseResult>;
+
+/** Each search costs about one cent. The prompt limits it to branded and restaurant food. */
+const MAX_SEARCHES = 2;
 
 export const aiModelId = () => process.env.AI_MODEL || "claude-haiku-5-5";
 export const aiAvailable = () => Boolean(process.env.ANTHROPIC_API_KEY);
@@ -67,10 +70,14 @@ export function createAnalyser(options: { model?: string; effort?: "low" | "medi
   return async ({ photo, ...input }) => {
     const anthropic = createAnthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
     const model = options.model ?? aiModelId();
-    const usage = { inputTokens: 0, outputTokens: 0 };
+    const usage = { inputTokens: 0, outputTokens: 0, webSearches: 0 };
+    // One limit for both attempts, inside the 60 seconds Vercel allows.
+    const abortSignal = AbortSignal.timeout(50_000);
+    let canSearch = true;
     let lastError: unknown;
 
-    // One retry when the answer does not pass validation.
+    // One retry: when the answer does not pass validation, or without web search when the
+    // request fails, so an estimate never depends on search being available.
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
         const result = await generateText({
@@ -86,19 +93,23 @@ export function createAnalyser(options: { model?: string; effort?: "low" | "medi
               ],
             },
           ],
+          ...(canSearch ? { tools: { web_search: anthropic.tools.webSearch_20250305({ maxUses: MAX_SEARCHES }) } } : {}),
           maxOutputTokens: 8000,
           maxRetries: 1,
-          abortSignal: AbortSignal.timeout(50_000),
+          abortSignal,
           providerOptions: { anthropic: { effort: options.effort ?? "medium" } },
         });
         usage.inputTokens += result.usage.inputTokens ?? 0;
         usage.outputTokens += result.usage.outputTokens ?? 0;
+        usage.webSearches += result.toolCalls.length;
         return { meal: aiMealSchema.parse(result.output), model, usage };
       } catch (error) {
         lastError = error;
         const name = error instanceof Error ? error.name : "";
         const worthRetry = error instanceof z.ZodError || /NoObjectGenerated|NoOutputGenerated/.test(name);
-        if (!worthRetry) break;
+        const withoutSearch = canSearch && /APICallError|RetryError/.test(name);
+        if (withoutSearch) canSearch = false;
+        if (abortSignal.aborted || (!worthRetry && !withoutSearch)) break;
       }
     }
     throw lastError;

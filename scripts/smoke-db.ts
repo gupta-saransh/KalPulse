@@ -40,7 +40,7 @@ try {
     const inside = tx as unknown as Db;
     const app = createApp(() => ({
       db: inside, photos, aiAvailable: () => true, aiDailyLimit: 1,
-      analyse: async () => ({ meal: ai, model: "smoke", usage: { inputTokens: 0, outputTokens: 0 } }),
+      analyse: async () => ({ meal: ai, model: "smoke", usage: { inputTokens: 0, outputTokens: 0, webSearches: 0 } }),
     }));
     let cookie = "";
     const call = async (method: string, path: string, body: unknown, want: number, extra: Record<string, string> = {}) => {

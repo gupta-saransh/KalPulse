@@ -17,6 +17,8 @@ const PRICES: Record<string, { input: number; output: number }> = {
   "claude-sonnet-5-6": { input: 2, output: 10 },
   "claude-opus-5-6": { input: 4, output: 20 },
 };
+/** Dollars per web search, on top of tokens. */
+const PRICE_PER_SEARCH = 0.01;
 const AT_ONCE = 3;
 
 function parseCsv(text: string): string[][] {
@@ -68,7 +70,7 @@ if (models.length === 0) models.push(process.env.AI_MODEL || "claude-haiku-5-5")
 const jobs = models.flatMap((model) => [true, false].flatMap((words) => meals.map((meal) => ({ model, words, meal }))));
 console.log(`${jobs.length} paid calls: ${meals.length} meals, ${models.length} models, with and without descriptions.`);
 
-const results: { model: string; words: boolean; file: string; truth: number; guess: number | null; input: number; output: number }[] = [];
+const results: { model: string; words: boolean; file: string; truth: number; guess: number | null; input: number; output: number; searches: number }[] = [];
 const queue = [...jobs];
 await Promise.all(
   Array.from({ length: AT_ONCE }, async () => {
@@ -81,10 +83,10 @@ await Promise.all(
           photo, hasPhoto: true, description: words ? meal.description : "", mealType: "lunch", units: [], answer: null,
         });
         const guess = ai.items.reduce((a, i) => a + i.kcal, 0);
-        results.push({ ...base, guess, input: usage.inputTokens, output: usage.outputTokens });
+        results.push({ ...base, guess, input: usage.inputTokens, output: usage.outputTokens, searches: usage.webSearches });
       } catch (error) {
         console.error(`${model}, ${meal.file}: ${error instanceof Error ? error.message.split("\n")[0] : "failed"}`);
-        results.push({ ...base, guess: null, input: 0, output: 0 });
+        results.push({ ...base, guess: null, input: 0, output: 0, searches: 0 });
       }
     }
   }),
@@ -97,7 +99,7 @@ console.table(
       const mine = results.filter((r) => r.model === model && r.words === words);
       const ok = mine.filter((r): r is typeof r & { guess: number } => r.guess !== null);
       const price = PRICES[model];
-      const cost = price && ok.length ? mean(ok.map((r) => (r.input * price.input + r.output * price.output) / 1e6)) : null;
+      const cost = price && ok.length ? mean(ok.map((r) => (r.input * price.input + r.output * price.output) / 1e6 + r.searches * PRICE_PER_SEARCH)) : null;
       return {
         model,
         description: words ? "yes" : "no",

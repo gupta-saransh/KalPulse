@@ -156,7 +156,7 @@ export async function createWorld(): Promise<World> {
   const photos = memoryPhotos();
   const ai: World["ai"] = {
     ready: true,
-    reply: async () => ({ meal: aiMeal(), model: "test-model", usage: { inputTokens: 1, outputTokens: 1 } }),
+    reply: async () => ({ meal: aiMeal(), model: "test-model", usage: { inputTokens: 1, outputTokens: 1, webSearches: 0 } }),
   };
   const deps: Deps = {
     db: local.db,
