@@ -67,6 +67,7 @@ async function dayDto(db: DbLike, profile: ProfileRow, asked: string): Promise<D
 
   const act = activity[0];
   return {
+    timeZone: profile.timeZone,
     date,
     today,
     meals: saved,

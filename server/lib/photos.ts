@@ -1,9 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { ApiError } from "../http.js";
 
 export interface PhotoStore {
   put(userId: string, bytes: Uint8Array): Promise<string>;
+  /** Writes to a known path. Only the restore script needs this. */
+  putAt(photoPath: string, bytes: Uint8Array): Promise<void>;
   get(photoPath: string): Promise<Uint8Array | null>;
   remove(photoPath: string): Promise<void>;
 }
@@ -21,6 +24,10 @@ function blobStore(token: string): PhotoStore {
         token,
       });
       return result.pathname;
+    },
+    async putAt(photoPath, bytes) {
+      const { put } = await load();
+      await put(photoPath, Buffer.from(bytes), { access: "private", contentType: "image/jpeg", addRandomSuffix: false, token });
     },
     async get(photoPath) {
       const { get } = await load();
@@ -49,6 +56,10 @@ function diskStore(root: string): PhotoStore {
       await writeFile(full(p), bytes);
       return p;
     },
+    async putAt(photoPath, bytes) {
+      await mkdir(path.dirname(full(photoPath)), { recursive: true });
+      await writeFile(full(photoPath), bytes);
+    },
     async get(photoPath) {
       return readFile(full(photoPath)).then(
         (b) => new Uint8Array(b),
@@ -61,10 +72,18 @@ function diskStore(root: string): PhotoStore {
   };
 }
 
+/** Until the Blob store is connected, everything except photos still works. */
+function missingStore(): PhotoStore {
+  const refuse = async () => {
+    throw new ApiError(503, "no_photo_store", "Photo storage is not set up yet. Describe the meal in words for now.");
+  };
+  return { put: refuse, putAt: refuse, get: async () => null, remove: async () => undefined };
+}
+
 export function createPhotoStore(): PhotoStore {
   const token = process.env.BLOB_READ_WRITE_TOKEN;
   if (token) return blobStore(token);
-  if (process.env.VERCEL) throw new Error("BLOB_READ_WRITE_TOKEN is not set");
+  if (process.env.VERCEL) return missingStore();
   return diskStore(process.env.PHOTO_DIR ?? ".data/photos");
 }
 

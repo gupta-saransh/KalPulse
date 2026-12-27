@@ -223,6 +223,7 @@ export interface WorkoutDto {
 }
 
 export interface DayDto {
+  timeZone: string;
   date: string;
   today: string;
   meals: MealDto[];

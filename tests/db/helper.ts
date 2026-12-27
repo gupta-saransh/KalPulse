@@ -72,6 +72,9 @@ export function memoryPhotos(): PhotoStore & { files: Map<string, Uint8Array> } 
       files.set(path, bytes);
       return path;
     },
+    async putAt(path, bytes) {
+      files.set(path, bytes);
+    },
     get: async (path) => files.get(path) ?? null,
     async remove(path) {
       files.delete(path);

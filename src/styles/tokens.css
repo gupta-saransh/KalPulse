@@ -1,0 +1,53 @@
+/*
+ * A gym after dark, lit by one sign. Dark is the default.
+ * The sign board at the top of each screen stays dark in both themes, because
+ * neon needs the dark and the iPhone status bar text is always white.
+ */
+:root {
+  color-scheme: dark;
+  --board: #0d0f0d;
+  --board-ink: #f3f6ee;
+  --board-dim: #a4ab9e;
+  --board-line: #2a2e29;
+
+  --neon: #ccff1f;
+  --neon-ink: #10140a;
+  --tube-off: #2b302a;
+  --over: #ecd6b2;
+
+  --bg: #0d0f0d;
+  --raise: #161916;
+  --line: #282c27;
+  --ink: #f3f6ee;
+  --dim: #a4ab9e;
+  --faint: #868d80;
+  --lime: #a8d80f;
+  --lime-text: #c3f02a;
+  --hot: #ff7a2f;
+  --cool: #22b8e6;
+  --warm: #ecd6b2;
+
+  --font-text: "Hanken Grotesk Variable", system-ui, sans-serif;
+  --font-sign: "Big Shoulders Variable", "Arial Narrow", sans-serif;
+
+  --gutter: 20px;
+  --top: env(safe-area-inset-top, 0px);
+  --bottom: env(safe-area-inset-bottom, 0px);
+  --tabs: calc(54px + max(var(--bottom), 8px));
+  --kb: 0px;
+}
+
+[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f4f5ef;
+  --raise: #ffffff;
+  --line: #d8dbcd;
+  --ink: #14170f;
+  --dim: #50564a;
+  --faint: #666c5e;
+  --lime: #5f8200;
+  --lime-text: #4c6900;
+  --hot: #c2480a;
+  --cool: #007da3;
+  --warm: #7a5c22;
+}

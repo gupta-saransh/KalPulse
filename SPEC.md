@@ -231,3 +231,16 @@ A web app cannot read Apple Health. An automation in Apple's Shortcuts app will 
 - No secrets in the repo or in browser code.
 
 Start now: read this spec, ask me your questions, then show me the plan for Phase 0 only.
+
+## Agreed changes
+
+Decisions made after this spec was written. Where they differ from the text above, these win.
+
+- **Pace:** all phases were built in one run.
+- **Look:** neon gym style, dark by default, with a light mode.
+- **Streak:** a run of logged days with two rest days a week. It counts logging, never eating less.
+- **Login:** our own email and password login instead of Better Auth. Passwords are hashed with scrypt. Sessions and rate limits live in the database.
+- **Accounts:** a register screen instead of the `create-user` script. The server refuses a third account.
+- **Food data:** INDB. 179 of its 1,014 rows are left out because their numbers cannot be right, mostly fried dishes that count all the frying oil. A shared food is also skipped when it differs from the AI by more than double.
+- **Extra safety limit:** no calorie deficit below a BMI of 18.5.
+- **Data model:** added `foods.owner_user_id` and `replaces_food_id` (own copies), `profiles.accepted_maintenance_kcal`, `meal_items.position` and `assumption`, `sessions`, `login_attempts` and `ai_usage`.

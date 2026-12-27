@@ -7,7 +7,7 @@ import { runMigrations } from "../../server/db/migrate.js";
 /**
  * A small Postgres that runs inside Node, for tests and for working without a
  * CockroachDB connection. It speaks the same protocol, but it is not CockroachDB:
- * run `npm run check-db` against the real cluster before trusting a change.
+ * run `npm run smoke-db` against the real cluster before trusting a change.
  */
 export interface LocalDb {
   db: Db;
