@@ -6,6 +6,7 @@ import type { Db } from "../../server/db/client.js";
 import { users } from "../../server/db/schema.js";
 import { hashPassword } from "../../server/lib/password.js";
 import type { PhotoStore } from "../../server/lib/photos.js";
+import type { PushMessage, PushResult, PushTarget } from "../../server/lib/push.js";
 import { startLocalDb } from "../../scripts/lib/local-db.js";
 
 export const PASSWORD = "correct horse battery";
@@ -128,12 +129,14 @@ export class Client {
   put = (path: string, body: unknown) => this.send("PUT", path, body);
   del = (path: string) => this.send("DELETE", path);
 
-  draft(fields: { description?: string; photo?: boolean; eatenAt?: string } = {}) {
+  draft(fields: { description?: string; photo?: boolean; photos?: number; eatenAt?: string } = {}) {
     const form = new FormData();
     form.set("eatenAt", fields.eatenAt ?? new Date().toISOString());
     form.set("mealType", "lunch");
     form.set("description", fields.description ?? "");
-    if (fields.photo) form.set("photo", new File([JPEG], "photo.jpg", { type: "image/jpeg" }));
+    for (let i = 0; i < (fields.photos ?? (fields.photo ? 1 : 0)); i++) {
+      form.append("photo", new File([JPEG, new Uint8Array([i])], "photo.jpg", { type: "image/jpeg" }));
+    }
     return this.send("POST", "/meals/drafts", form);
   }
 }
@@ -145,6 +148,8 @@ export interface World {
   photos: ReturnType<typeof memoryPhotos>;
   /** Swap this in a test to change what the AI returns. */
   ai: { reply: Analyser; ready: boolean };
+  /** Every notification that would have gone out, and what the push service answers. */
+  push: { sent: { target: PushTarget; message: PushMessage }[]; answer: PushResult };
   client: (ip?: string) => Client;
   close: () => Promise<void>;
 }
@@ -158,7 +163,12 @@ export async function createWorld(): Promise<World> {
     ready: true,
     reply: async () => ({ meal: aiMeal(), model: "test-model", usage: { inputTokens: 1, outputTokens: 1, webSearches: 0 } }),
   };
+  const push: World["push"] = { sent: [], answer: "sent" };
   const deps: Deps = {
+    push: async (target, message) => {
+      push.sent.push({ target, message });
+      return push.answer;
+    },
     db: local.db,
     photos,
     analyse: (input) => ai.reply(input),
@@ -166,7 +176,7 @@ export async function createWorld(): Promise<World> {
     aiDailyLimit: 5,
   };
   const app = createApp(() => deps);
-  return { db: local.db, app, deps, photos, ai, client: (ip) => new Client(app, ip), close: local.close };
+  return { db: local.db, app, deps, photos, ai, push, client: (ip) => new Client(app, ip), close: local.close };
 }
 
 export async function addUser(world: World, name: string): Promise<string> {

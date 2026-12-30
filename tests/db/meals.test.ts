@@ -145,6 +145,26 @@ describe("editing and deleting", () => {
     expect(await world.db.select().from(mealItems).where(eq(mealItems.mealId, made.id))).toHaveLength(0);
   });
 
+  it("keeps up to four photos in order, and removes them all with the meal", async () => {
+    const before = world.photos.files.size;
+    let seen = 0;
+    world.ai.reply = async (input) => {
+      seen = input.photos.length;
+      return { meal: aiMeal(), model: "m", usage: { inputTokens: 1, outputTokens: 1, webSearches: 0 } };
+    };
+    const draft = await me.draft({ photos: 4 });
+    expect(draft.body).toMatchObject({ hasPhoto: true, photoCount: 4 });
+    const last = await Promise.all([0, 1, 2, 3].map(async (i) => (await me.get(`/meals/${draft.body.id}/photo/${i}`)).body.at(-1)));
+    expect(last).toEqual(["\u0000", "\u0001", "\u0002", "\u0003"]);
+    expect((await me.get(`/meals/${draft.body.id}/photo/4`)).status).toBe(404);
+    await me.post(`/meals/${draft.body.id}/analyse`);
+    expect(seen).toBe(4);
+    await me.del(`/meals/${draft.body.id}`);
+    expect(world.photos.files.size).toBe(before);
+    expect((await me.draft({ photos: 5 })).status).toBe(400);
+    expect(world.photos.files.size).toBe(before);
+  });
+
   it("removes the photo with the meal", async () => {
     const draft = await me.draft({ photo: true });
     const count = world.photos.files.size;

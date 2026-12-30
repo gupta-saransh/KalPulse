@@ -30,6 +30,8 @@ export default defineConfig({
       },
       workbox: {
         // App shell only. API replies and photos are never stored by the service worker.
+        importScripts: ["/push-sw.js"],
+        globIgnores: ["push-sw.js"],
         globPatterns: ["**/*.{js,css,html,woff2,svg}"],
         navigateFallback: "/index.html",
         navigateFallbackDenylist: [/^\/api\//],

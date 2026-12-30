@@ -245,3 +245,6 @@ Decisions made after this spec was written. Where they differ from the text abov
 - **Extra safety limit:** no calorie deficit below a BMI of 18.5.
 - **Data model:** added `foods.owner_user_id` and `replaces_food_id` (own copies), `profiles.accepted_maintenance_kcal`, `meal_items.position` and `assumption`, `sessions`, `login_attempts` and `ai_usage`.
 - **Web search:** the AI looks up calories and piece weights for branded, packaged and restaurant food, at most twice per estimate. Each search costs about one cent. Home-cooked food is not searched. If search fails, the estimate is made without it.
+- **Photos:** up to four per meal. `meals.more_photo_paths` holds the ones after the first.
+- **Estimates:** the AI gets the weights and calories this user corrected on earlier meals, and rules for judging size from a photo.
+- **Meal reminders:** four notifications a day at 8:30, 13:00, 17:00 and 20:30 in each user's own time zone, with a switch per phone in Settings. None is sent for a meal already logged. A GitHub Actions schedule wakes the site every half hour. Added `push_subscriptions`, `reminders_sent` and `push_keys`.

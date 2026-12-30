@@ -1,12 +1,12 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
-import { MEAL_TYPES, type MealDto, type MealType } from "../../shared/api.js";
+import { MAX_PHOTOS, MEAL_TIMES, MEAL_TYPES, type MealDto, type MealType } from "../../shared/api.js";
 import { isLocalDate, localDateOf, localTimeOf, wallTimeToInstant } from "../../shared/dates.js";
 import { CameraIcon, CloseIcon, ImageIcon, PlusIcon } from "../components/Icons.js";
 import { Field, FormError, Header, Loading, Segments, toast } from "../components/ui.js";
 import { api } from "../lib/api.js";
-import { MEAL_LABELS, mealTimes, mealTitle, mealTypeNow, whole } from "../lib/format.js";
+import { MEAL_LABELS, mealTitle, mealTypeNow, whole } from "../lib/format.js";
 import { shrinkPhoto } from "../lib/photo.js";
 import { useMe, useProfile, useRecent, useRefresh, useSaved } from "../lib/queries.js";
 
@@ -30,30 +30,30 @@ function AddForm({ zone }: { zone: string }) {
 
   const [type, setType] = useState<MealType>(() => mealTypeNow(zone));
   const [date, setDate] = useState(isPast ? asked : today);
-  const [time, setTime] = useState(() => (isPast ? mealTimes[mealTypeNow(zone)] : localTimeOf(new Date(), zone)));
+  const [time, setTime] = useState(() => (isPast ? MEAL_TIMES[mealTypeNow(zone)] : localTimeOf(new Date(), zone)));
   const [text, setText] = useState("");
-  const [photo, setPhoto] = useState<File | null>(null);
-  const [preview, setPreview] = useState("");
+  const [photos, setPhotos] = useState<File[]>([]);
+  const [previews, setPreviews] = useState<string[]>([]);
   const [photoError, setPhotoError] = useState("");
   const camera = useRef<HTMLInputElement>(null);
   const gallery = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
-    if (!photo) return setPreview("");
-    const url = URL.createObjectURL(photo);
-    setPreview(url);
-    return () => URL.revokeObjectURL(url);
-  }, [photo]);
+    const urls = photos.map((p) => URL.createObjectURL(p));
+    setPreviews(urls);
+    return () => urls.forEach((url) => URL.revokeObjectURL(url));
+  }, [photos]);
 
   const when = () => ({ eatenAt: wallTimeToInstant(date, time, zone).toISOString(), mealType: type });
-  const pick = async (file: File | undefined) => {
-    if (!file) return;
-    setPhotoError("");
-    try {
-      setPhoto(await shrinkPhoto(file));
-    } catch {
-      setPhotoError("That photo could not be opened. Try another one.");
-    }
+  const pick = async (list: FileList | null) => {
+    const files = [...(list ?? [])];
+    if (files.length === 0) return;
+    const room = MAX_PHOTOS - photos.length;
+    const ready = await Promise.allSettled(files.slice(0, room).map(shrinkPhoto));
+    const good = ready.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
+    setPhotos((old) => [...old, ...good].slice(0, MAX_PHOTOS));
+    if (good.length < ready.length) setPhotoError("A photo could not be opened. Try another one.");
+    else setPhotoError(files.length > room ? `A meal can have up to ${MAX_PHOTOS} photos.` : "");
   };
 
   const draft = useMutation({
@@ -63,7 +63,7 @@ function AddForm({ zone }: { zone: string }) {
       form.set("eatenAt", eatenAt);
       form.set("mealType", mealType);
       form.set("description", text);
-      if (photo) form.set("photo", photo);
+      for (const photo of photos) form.append("photo", photo);
       return api.post<MealDto>("/meals/drafts", form);
     },
     onSuccess: (meal) => {
@@ -80,32 +80,44 @@ function AddForm({ zone }: { zone: string }) {
     },
   });
   const byHand = () => navigate("/meal/new", { replace: true, state: { ...when(), description: text } });
-  const ready = Boolean(photo || text.trim());
+  const ready = photos.length > 0 || Boolean(text.trim());
 
   return (
     <main className="pb-[calc(var(--bottom)+110px)]">
       <Header title="Add meal" back={isPast ? `/day/${asked}` : "/"}>
-        {preview ? (
-          <div className="relative mt-4">
-            <img src={preview} alt="Your meal" className="w-full h-56 object-cover rounded-xl" />
-            <button type="button" className="icon-btn absolute top-2 right-2 !bg-board text-board-ink" aria-label="Remove photo" onClick={() => setPhoto(null)}><CloseIcon /></button>
-          </div>
+        {previews.length > 0 ? (
+          <>
+            <div className={`grid gap-3 mt-4 ${previews.length > 1 ? "grid-cols-2" : ""}`}>
+              {previews.map((url, i) => (
+                <div key={url} className="relative">
+                  <img src={url} alt={`Photo ${i + 1} of your meal`} className={`block w-full object-cover rounded-xl ${previews.length > 1 ? "h-36" : "h-56"}`} />
+                  <button type="button" className="icon-btn absolute top-2 right-2 !bg-board text-board-ink" aria-label={`Remove photo ${i + 1}`} onClick={() => setPhotos((all) => all.filter((_, n) => n !== i))}><CloseIcon /></button>
+                </div>
+              ))}
+            </div>
+            {previews.length < MAX_PHOTOS && (
+              <div className="grid grid-cols-2 gap-3 mt-3">
+                <button type="button" className="btn !border-board-line" onClick={() => camera.current?.click()}><CameraIcon size={20} />Another photo</button>
+                <button type="button" className="btn !border-board-line" onClick={() => gallery.current?.click()}><ImageIcon size={20} />Gallery</button>
+              </div>
+            )}
+          </>
         ) : (
           <div className="grid grid-cols-[3fr_2fr] gap-3 mt-4">
             <button type="button" className="btn btn-main h-28 !flex-col !text-[18px]" onClick={() => camera.current?.click()}><CameraIcon size={32} />Take photo</button>
             <button type="button" className="btn h-28 !flex-col !border-board-line" onClick={() => gallery.current?.click()}><ImageIcon size={28} />Gallery</button>
           </div>
         )}
-        <input ref={camera} type="file" accept="image/*" capture="environment" hidden onChange={(e) => { void pick(e.target.files?.[0]); e.target.value = ""; }} />
-        <input ref={gallery} type="file" accept="image/*" hidden onChange={(e) => { void pick(e.target.files?.[0]); e.target.value = ""; }} />
+        <input ref={camera} type="file" accept="image/*" capture="environment" hidden onChange={(e) => { void pick(e.target.files); e.target.value = ""; }} />
+        <input ref={gallery} type="file" accept="image/*" multiple hidden onChange={(e) => { void pick(e.target.files); e.target.value = ""; }} />
         {photoError && <p role="alert" className="mt-3 font-semibold">{photoError}</p>}
       </Header>
 
       <div className="pad grid gap-5 pt-5">
-        <Field label="What is it?">
+        <Field label="What is it?" hint="Name the food and the amount too. It gives a closer estimate than a photo alone.">
           <textarea className="input" maxLength={1000} value={text} onChange={(e) => setText(e.target.value)} placeholder="2 rotis with ghee, 1 katori dal, home cooked" />
         </Field>
-        <Segments label="Meal" value={type} onChange={(t) => { setType(t); if (date < today) setTime(mealTimes[t]); }} options={MEAL_TYPES.map((t) => ({ value: t, label: MEAL_LABELS[t] }))} />
+        <Segments label="Meal" value={type} onChange={(t) => { setType(t); if (date < today) setTime(MEAL_TIMES[t]); }} options={MEAL_TYPES.map((t) => ({ value: t, label: MEAL_LABELS[t] }))} />
         <div className="grid grid-cols-2 gap-3">
           <Field label="Day"><input className="input" type="date" max={today} required value={date} onChange={(e) => e.target.value && setDate(e.target.value)} /></Field>
           <Field label="Time"><input className="input" type="time" required value={time} onChange={(e) => e.target.value && setTime(e.target.value)} /></Field>

@@ -1,5 +1,8 @@
+import { MAX_PHOTOS } from "../../shared/api.js";
+
 const LONG_EDGE = 1280;
-const MAX_BYTES = 3_500_000;
+/** Together, all photos of one meal must fit in one request. */
+const MAX_BYTES = Math.floor(3_500_000 / MAX_PHOTOS);
 
 /**
  * Redraws the photo at a sensible size. Drawing it again also drops the

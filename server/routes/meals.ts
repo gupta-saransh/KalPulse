@@ -2,6 +2,7 @@ import { and, eq, lt, sql } from "drizzle-orm";
 import { Hono } from "hono";
 import {
   analyseSchema,
+  MAX_PHOTOS,
   draftFieldsSchema,
   logSavedSchema,
   mealInputSchema,
@@ -19,7 +20,8 @@ import { aiUsage, foods, meals, userUnits } from "../db/schema.js";
 import { ApiError, badInput, idParam, notFound, parse, readBody } from "../http.js";
 import { isJpeg } from "../lib/photos.js";
 import { visibleFoods, type FoodRow } from "../services/foods.js";
-import { copyItems, itemsFromInput, loadMeal, loadMeals, ownMeal, replaceItems, type NewItem } from "../services/meals.js";
+import { recentCorrections } from "../services/corrections.js";
+import { copyItems, itemsFromInput, loadMeal, loadMeals, ownMeal, photoPathsOf, replaceItems, type NewItem } from "../services/meals.js";
 import { requireProfile, todayFor } from "../services/profile.js";
 
 /** Adds one to today's count, unless the limit is already reached. */
@@ -94,11 +96,11 @@ export const mealRoutes = new Hono<AppEnv>()
     }
     return c.json(out.slice(0, 15));
   })
-  /** Saves the photo and the words first, so nothing is lost if the AI fails. */
+  /** Saves the photos and the words first, so nothing is lost if the AI fails. */
   .post("/drafts", async (c) => {
     const { db, photos } = c.var.deps;
     const userId = c.var.user.id;
-    const form = await c.req.parseBody();
+    const form = await c.req.parseBody({ all: true });
     const input = parse(draftFieldsSchema, {
       eatenAt: form.eatenAt,
       mealType: form.mealType,
@@ -106,15 +108,17 @@ export const mealRoutes = new Hono<AppEnv>()
     });
     const profile = await requireProfile(db, userId);
 
-    let bytes: Uint8Array | null = null;
-    if (form.photo instanceof File && form.photo.size > 0) {
-      bytes = new Uint8Array(await form.photo.arrayBuffer());
-      if (!isJpeg(bytes)) throw new ApiError(415, "bad_photo", "That photo could not be read. Try another one.");
-    }
-    if (!bytes && !input.description.trim()) throw badInput("Add a photo or a few words about the meal.");
+    const files = [form.photo ?? []].flat().filter((f): f is File => f instanceof File && f.size > 0);
+    if (files.length > MAX_PHOTOS) throw badInput(`A meal can have up to ${MAX_PHOTOS} photos.`);
+    const images = await Promise.all(files.map(async (f) => new Uint8Array(await f.arrayBuffer())));
+    if (!images.every(isJpeg)) throw new ApiError(415, "bad_photo", "That photo could not be read. Try another one.");
+    if (images.length === 0 && !input.description.trim()) throw badInput("Add a photo or a few words about the meal.");
 
-    const photoPath = bytes ? await photos.put(userId, bytes) : null;
+    const uploads = await Promise.allSettled(images.map((bytes) => photos.put(userId, bytes)));
+    const paths = uploads.flatMap((u) => (u.status === "fulfilled" ? [u.value] : []));
     try {
+      const failed = uploads.find((u) => u.status === "rejected");
+      if (failed) throw failed.reason;
       const eatenAt = new Date(input.eatenAt);
       const [row] = await db
         .insert(meals)
@@ -124,13 +128,14 @@ export const mealRoutes = new Hono<AppEnv>()
           localDate: localDateOf(eatenAt, profile.timeZone),
           mealType: input.mealType,
           description: input.description.trim(),
-          photoPath,
+          photoPath: paths[0] ?? null,
+          morePhotoPaths: paths.slice(1),
           status: "draft",
         })
         .returning({ id: meals.id });
       return c.json(await loadMeal(db, userId, profile.timeZone, row?.id ?? ""), 201);
     } catch (error) {
-      if (photoPath) await photos.remove(photoPath).catch(() => undefined);
+      await Promise.allSettled(paths.map((path) => photos.remove(path)));
       throw error;
     }
   })
@@ -153,8 +158,8 @@ export const mealRoutes = new Hono<AppEnv>()
       throw new ApiError(503, "ai_unavailable", "The AI is not set up yet. You can add the items yourself.");
     }
 
-    const photo = draft.photoPath ? await photos.get(draft.photoPath) : null;
-    if (!photo && !description) throw badInput("The photo could not be loaded. Add a few words about the meal.");
+    const images = (await Promise.all(photoPathsOf(draft).map((path) => photos.get(path)))).filter((b) => b !== null);
+    if (images.length === 0 && !description) throw badInput("The photo could not be loaded. Add a few words about the meal.");
     if (!(await claimAiCall(db, userId, todayFor(profile), aiDailyLimit))) {
       throw new ApiError(
         429,
@@ -163,6 +168,7 @@ export const mealRoutes = new Hono<AppEnv>()
       );
     }
 
+    const corrections = await recentCorrections(db, userId);
     const units = await db
       .select({ name: userUnits.name, amount: userUnits.amount, measure: userUnits.measure })
       .from(userUnits)
@@ -171,11 +177,11 @@ export const mealRoutes = new Hono<AppEnv>()
     let result;
     try {
       result = await analyse({
-        photo,
-        hasPhoto: photo !== null,
+        photos: images,
         description,
         mealType: draft.mealType,
         units,
+        corrections,
         answer: input.answer,
       });
     } catch (error) {
@@ -288,14 +294,15 @@ export const mealRoutes = new Hono<AppEnv>()
   .delete("/:id", async (c) => {
     const { db, photos } = c.var.deps;
     const meal = await ownMeal(db, c.var.user.id, idParam(c));
-    if (meal.photoPath) await photos.remove(meal.photoPath);
+    await Promise.all(photoPathsOf(meal).map((path) => photos.remove(path)));
     await db.delete(meals).where(and(eq(meals.id, meal.id), eq(meals.userId, c.var.user.id)));
     return c.json({ ok: true });
   })
-  .get("/:id/photo", async (c) => {
+  .get("/:id/photo/:index{[0-3]}?", async (c) => {
     const { db, photos } = c.var.deps;
     const meal = await ownMeal(db, c.var.user.id, idParam(c));
-    const bytes = meal.photoPath ? await photos.get(meal.photoPath) : null;
+    const path = photoPathsOf(meal)[Number(c.req.param("index") ?? 0)];
+    const bytes = path ? await photos.get(path) : null;
     if (!bytes) throw notFound();
     return c.body(bytes as Uint8Array<ArrayBuffer>, 200, {
       "Content-Type": "image/jpeg",

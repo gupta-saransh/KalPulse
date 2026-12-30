@@ -100,6 +100,11 @@ export const meals = cockroachTable(
     mealType: text("meal_type").$type<MealType>().notNull(),
     description: text("description").notNull().default(""),
     photoPath: text("photo_path"),
+    /** Photos after the first. */
+    morePhotoPaths: jsonb("more_photo_paths")
+      .$type<string[]>()
+      .notNull()
+      .default(sql`'[]'`),
     status: text("status").$type<"draft" | "confirmed">().notNull(),
     aiModel: text("ai_model"),
     aiRawJson: jsonb("ai_raw_json"),
@@ -302,3 +307,38 @@ export const aiUsage = cockroachTable(
   },
   (t) => [uniqueIndex("ai_usage_user_date_key").on(t.userId, t.localDate)],
 );
+
+/** One row per device that has reminders on. */
+export const pushSubscriptions = cockroachTable(
+  "push_subscriptions",
+  {
+    id: id(),
+    userId: userId(),
+    endpoint: text("endpoint").notNull(),
+    p256dh: text("p256dh").notNull(),
+    auth: text("auth").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("push_subscriptions_endpoint_key").on(t.endpoint), index("push_subscriptions_user_idx").on(t.userId)],
+);
+
+/** Claimed before sending, so a second run cannot send the same reminder again. */
+export const remindersSent = cockroachTable(
+  "reminders_sent",
+  {
+    id: id(),
+    userId: userId(),
+    localDate: localDate(),
+    mealType: text("meal_type").$type<MealType>().notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("reminders_sent_key").on(t.userId, t.localDate, t.mealType)],
+);
+
+/** The key pair that signs notifications. Made on first use, so there is nothing to set up. */
+export const pushKeys = cockroachTable("push_keys", {
+  name: text("name").primaryKey(),
+  publicKey: text("public_key").notNull(),
+  privateKey: text("private_key").notNull(),
+  createdAt: createdAt(),
+});

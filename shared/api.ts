@@ -165,6 +165,31 @@ export const syncSchema = z.object({
     .default([]),
 });
 
+/* Reminders */
+
+/** When reminders go out, in the user's own time zone. Also the default time for a past meal. */
+export const MEAL_TIMES: Record<MealType, string> = { breakfast: "08:30", lunch: "13:00", snack: "17:00", dinner: "20:30" };
+
+const PUSH_HOSTS = [/^web\.push\.apple\.com$/, /^fcm\.googleapis\.com$/, /\.push\.services\.mozilla\.com$/, /\.notify\.windows\.com$/];
+
+/** The server calls this address, so only real notification services are accepted. */
+export const pushEndpointSchema = z.string().max(1000).refine((value) => {
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" && !url.port && PUSH_HOSTS.some((host) => host.test(url.hostname));
+  } catch {
+    return false;
+  }
+}, "Unknown notification service");
+export const pushSubscriptionSchema = z.object({
+  endpoint: pushEndpointSchema,
+  keys: z.object({ p256dh: z.string().min(1).max(200), auth: z.string().min(1).max(100) }),
+});
+export const pushDeviceSchema = z.object({ endpoint: pushEndpointSchema });
+
+/** Photos in one meal. All of them travel in one request, under Vercel's 4.5 MB limit. */
+export const MAX_PHOTOS = 4;
+
 /* Responses */
 
 
@@ -186,6 +211,7 @@ export interface MealDto {
   mealType: MealType;
   description: string;
   hasPhoto: boolean;
+  photoCount: number;
   status: "draft" | "confirmed";
   items: ItemDto[];
   totals: Macros;

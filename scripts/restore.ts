@@ -3,7 +3,7 @@ import path from "node:path";
 import { createDb } from "../server/db/client.js";
 import { runMigrations } from "../server/db/migrate.js";
 import { createPhotoStore } from "../server/lib/photos.js";
-import { restoreAll, type Dump } from "./lib/dump.js";
+import { restoreAll, type Dump, photoPathsIn } from "./lib/dump.js";
 import { loadEnv } from "./lib/env.js";
 
 /** Puts a backup folder into an empty database. */
@@ -20,11 +20,10 @@ try {
   await restoreAll(db, dump);
   const store = createPhotoStore();
   let photos = 0;
-  for (const meal of dump.tables.meals ?? []) {
-    if (typeof meal.photoPath !== "string") continue;
-    const bytes = await readFile(path.join(folder, "photos", meal.photoPath)).catch(() => null);
+  for (const photoPath of photoPathsIn(dump)) {
+    const bytes = await readFile(path.join(folder, "photos", photoPath)).catch(() => null);
     if (!bytes) continue;
-    await store.putAt(meal.photoPath, bytes);
+    await store.putAt(photoPath, bytes);
     photos += 1;
   }
   console.log(`Restored, with ${photos} photos. Everyone needs to log in again.`);

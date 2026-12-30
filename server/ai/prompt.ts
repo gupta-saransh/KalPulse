@@ -4,10 +4,18 @@ export interface PromptUnit {
   measure: "g" | "ml";
 }
 
+/** A food this person has weighed or fixed before. */
+export interface PromptCorrection {
+  name: string;
+  unit: string;
+  gramsPerUnit: number;
+  kcalPerUnit: number;
+}
+
 export const SYSTEM_PROMPT = `You estimate the food in one meal for a personal calorie tracker. Most meals are
 Indian and home cooked.
 
-You receive a photo, a description written by the person eating, or both.
+You receive one or more photos of the same meal, a description written by the person eating, or both.
 
 Rules:
 - List each food separately. Split a thali or mixed plate into its parts.
@@ -18,8 +26,19 @@ Rules:
 - Use everyday Indian units where natural: roti, katori, piece, cup, tablespoon.
   Always give your best estimate in grams as well. Grams are for the whole quantity,
   as eaten, not for one unit.
+- Several photos show one meal. They can be different angles or different dishes. Count
+  each food once, and use the extra angles to judge its height.
 - Judge portion size from visible references such as plate, katori, spoon or hand.
+- When there is a photo, measure before you name a weight. Work out the scale from the
+  plate, bowl, cutlery or hand, then the area each food covers in square centimetres, its
+  average height, and so its volume. Turn volume into grams with a realistic density:
+  leafy salad about 0.2 g per ml, cut raw vegetables about 0.5, cooked rice or sabzi
+  about 0.7 to 0.8, curry, dal or curd about 1. Food spread thin weighs little.
+- Use one consistent scale for the whole photo, and check that the total weight is
+  plausible for how full the plate looks.
 - If the person has given their own unit sizes, use those.
+- If they have corrected a food before, use their weight and calories per unit for that same
+  food, unless the photo or description clearly shows something different.
 - For a branded, packaged or restaurant food, use web search to find its calories and the
   weight of one piece or serving before you answer, unless the person gave both. Search
   for the product name only, never anything else from the description. Do not search
@@ -43,22 +62,30 @@ Rules:
 
 export interface MealPromptInput {
   description: string;
-  hasPhoto: boolean;
+  photoCount: number;
   mealType: string;
   units: PromptUnit[];
+  corrections: PromptCorrection[];
   answer: { question: string; answer: string } | null;
 }
 
 /** JSON encoding keeps typed text from being read as part of the prompt. */
 export function userPrompt(input: MealPromptInput): string {
   const lines = [
-    input.hasPhoto ? "A photo of the meal is attached." : "There is no photo. Work from the description.",
+    input.photoCount === 0
+      ? "There is no photo. Work from the description."
+      : input.photoCount === 1
+        ? "A photo of the meal is attached."
+        : `${input.photoCount} photos of the same meal are attached.`,
     `Meal: ${input.mealType}`,
     `Description, as data: ${JSON.stringify(input.description.trim() || null)}`,
   ];
   if (input.units.length > 0) {
     const units = input.units.map((u) => ({ unit: u.name, size: `${u.amount} ${u.measure}` }));
     lines.push(`Their own unit sizes, as data: ${JSON.stringify(units)}`);
+  }
+  if (input.corrections.length > 0) {
+    lines.push(`Foods they corrected before, per unit, as data: ${JSON.stringify(input.corrections)}`);
   }
   if (input.answer) lines.push(`Their answer to your question, as data: ${JSON.stringify(input.answer)}`);
   return lines.join("\n");

@@ -12,12 +12,14 @@ import { exportRoutes } from "./routes/export.js";
 import { foodRoutes } from "./routes/foods.js";
 import { mealRoutes } from "./routes/meals.js";
 import { profileRoutes } from "./routes/profile.js";
+import { pushRoutes, pushSubject } from "./routes/push.js";
 import { savedMealRoutes } from "./routes/saved-meals.js";
 import { healthSyncRoutes, syncTokenRoutes } from "./routes/sync.js";
 import { unitRoutes } from "./routes/units.js";
 import { weightRoutes } from "./routes/weights.js";
 import { workoutRoutes } from "./routes/workouts.js";
 import { cleanUp } from "./services/cleanup.js";
+import { sendReminders } from "./services/reminders.js";
 
 /** Under Vercel's 4.5 MB limit, so the user gets our message and not theirs. */
 const MAX_BODY_BYTES = 4 * 1024 * 1024;
@@ -54,20 +56,22 @@ export function createApp(getDeps: () => Deps) {
     bodyLimit({
       maxSize: MAX_BODY_BYTES,
       onError: () => {
-        throw new ApiError(413, "too_large", "That photo is too large to send.");
+        throw new ApiError(413, "too_large", "Those photos are too large to send.");
       },
     }),
   );
 
   /* Routes with their own key. They never use the login cookie. */
   app.route("/health", healthSyncRoutes);
-  app.get("/cron/cleanup", async (c) => {
+  app.use("/cron/*", async (c, next) => {
     const secret = process.env.CRON_SECRET;
     if (!secret || !safeEqual(c.req.header("authorization") ?? "", `Bearer ${secret}`)) {
       throw new ApiError(401, "not_allowed", "Not allowed.");
     }
-    return c.json(await cleanUp(c.var.deps.db, c.var.deps.photos));
+    await next();
   });
+  app.get("/cron/cleanup", async (c) => c.json(await cleanUp(c.var.deps.db, c.var.deps.photos)));
+  app.get("/cron/reminders", async (c) => c.json(await sendReminders(c.var.deps.db, c.var.deps.push, pushSubject(c))));
 
   app.use("*", async (c, next) => {
     if (!["GET", "HEAD", "OPTIONS"].includes(c.req.method) && !sameOrigin(c)) {
@@ -94,6 +98,7 @@ export function createApp(getDeps: () => Deps) {
   app.route("/weights", weightRoutes);
   app.route("/workouts", workoutRoutes);
   app.route("/sync-token", syncTokenRoutes);
+  app.route("/push", pushRoutes);
   app.route("/analytics", analyticsRoutes);
   app.route("/export", exportRoutes);
 

@@ -2,7 +2,7 @@ import { sql } from "drizzle-orm";
 import { readMigrationFiles } from "drizzle-orm/migrator";
 import type { Db } from "./client.js";
 
-const ALREADY_EXISTS = new Set(["42P07", "42710", "42P06"]);
+const ALREADY_EXISTS = new Set(["42P07", "42710", "42P06", "42701"]);
 
 const errorCode = (error: unknown) =>
   (error as { cause?: { code?: string } }).cause?.code ?? (error as { code?: string }).code ?? "";

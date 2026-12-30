@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { foods } from "../../server/db/schema.js";
-import { createWorld, item, PROFILE, readyClient, type Client, type World } from "./helper.js";
+import { aiMeal, createWorld, item, PROFILE, readyClient, type Client, type World } from "./helper.js";
 
 /** Neither person may read or change anything that belongs to the other. */
 let world: World;
@@ -48,6 +48,34 @@ describe("separation between the two users", () => {
     const mine = (await asha.get(path)).body;
     expect(mine.description).toBe("Asha lunch");
     expect(mine.hasPhoto).toBe(true);
+  });
+
+  it("reminders on a phone", async () => {
+    const device = { endpoint: "https://web.push.apple.com/asha", keys: { p256dh: "k", auth: "a" } };
+    expect((await asha.post("/push/devices", device)).status).toBe(201);
+    await ravi.post("/push/devices/remove", { endpoint: device.endpoint });
+    expect((await ravi.post("/push/test", { endpoint: device.endpoint })).status).toBe(502);
+    expect(world.push.sent).toHaveLength(0);
+    expect((await asha.post("/push/test", { endpoint: device.endpoint })).status).toBe(200);
+  });
+
+  it("corrections sent to the AI", async () => {
+    let seen: unknown;
+    world.ai.reply = async (input) => {
+      seen = input.corrections;
+      return { meal: aiMeal(), model: "m", usage: { inputTokens: 1, outputTokens: 1, webSearches: 0 } };
+    };
+    const first = (await asha.draft({ description: "dal" })).body;
+    const estimate = (await asha.post(`/meals/${first.id}/analyse`)).body.meal;
+    const fixed = { ...mealBody("dal"), items: [{ ...item({ name: "Test dal", unit: "katori", quantity: 2, grams: 400, kcal: 440 }), id: estimate.items[0].id }] };
+    await asha.put(`/meals/${first.id}`, fixed);
+    for (const [client, expected] of [[ravi, []], [asha, [{ name: "Test dal", unit: "katori", gramsPerUnit: 200, kcalPerUnit: 220 }]]] as const) {
+      const draft = (await client.draft({ description: "dal" })).body;
+      await client.post(`/meals/${draft.id}/analyse`);
+      expect(seen).toEqual(expected);
+      await client.del(`/meals/${draft.id}`);
+    }
+    await asha.del(`/meals/${first.id}`);
   });
 
   it("drafts and day totals", async () => {

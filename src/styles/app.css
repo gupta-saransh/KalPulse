@@ -96,6 +96,10 @@
   input[type="date"].input, input[type="time"].input { -webkit-min-logical-width: 0; }
   input::-webkit-date-and-time-value { text-align: left; }
 
+  .switch { position: relative; width: 52px; height: 32px; flex-shrink: 0; border-radius: 16px; border: 2px solid var(--faint); transition: background-color 0.2s, border-color 0.2s; }
+  .switch::after { content: ""; position: absolute; top: 4px; left: 4px; width: 20px; height: 20px; border-radius: 50%; background: var(--faint); transition: transform 0.2s, background-color 0.2s; }
+  [aria-checked="true"] .switch { background: var(--neon); border-color: var(--neon); }
+  [aria-checked="true"] .switch::after { transform: translateX(20px); background: var(--neon-ink); }
   .seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; border-bottom: 1px solid var(--line); }
   .seg button {
     min-height: 46px; border: 0; background: transparent; color: var(--dim); font-weight: 600; font-size: 15px;

@@ -11,6 +11,9 @@ type MealRow = typeof meals.$inferSelect;
 type ItemRow = typeof mealItems.$inferSelect;
 export type NewItem = Omit<typeof mealItems.$inferInsert, "mealId" | "position">;
 
+export const photoPathsOf = (row: Pick<MealRow, "photoPath" | "morePhotoPaths">): string[] =>
+  row.photoPath === null ? [] : [row.photoPath, ...row.morePhotoPaths];
+
 function itemDto(row: ItemRow): ItemDto {
   return {
     id: row.id,
@@ -67,6 +70,7 @@ export async function loadMeals(
       mealType: row.mealType,
       description: row.description,
       hasPhoto: row.photoPath !== null,
+      photoCount: photoPathsOf(row).length,
       status: row.status,
       items: own,
       totals: sumMacros(own),

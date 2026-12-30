@@ -33,8 +33,6 @@ export const MEAL_LABELS: Record<MealType, string> = {
   dinner: "Dinner",
   snack: "Snack",
 };
-export const mealTimes: Record<MealType, string> = { breakfast: "08:30", lunch: "13:00", snack: "17:00", dinner: "20:30" };
-
 export function mealTypeNow(timeZone: string): MealType {
   const time = localTimeOf(new Date(), timeZone);
   if (time >= "04:00" && time < "11:00") return "breakfast";

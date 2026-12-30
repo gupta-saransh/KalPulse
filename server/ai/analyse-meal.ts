@@ -58,7 +58,7 @@ export interface AnalyseResult {
   usage: { inputTokens: number; outputTokens: number; webSearches: number };
 }
 
-export type Analyser = (input: MealPromptInput & { photo: Uint8Array | null }) => Promise<AnalyseResult>;
+export type Analyser = (input: Omit<MealPromptInput, "photoCount"> & { photos: Uint8Array[] }) => Promise<AnalyseResult>;
 
 /** Each search costs about one cent. The prompt limits it to branded and restaurant food. */
 const MAX_SEARCHES = 2;
@@ -67,7 +67,7 @@ export const aiModelId = () => process.env.AI_MODEL || "claude-haiku-5-5";
 export const aiAvailable = () => Boolean(process.env.ANTHROPIC_API_KEY);
 
 export function createAnalyser(options: { model?: string; effort?: "low" | "medium" | "high" } = {}): Analyser {
-  return async ({ photo, ...input }) => {
+  return async ({ photos, ...input }) => {
     const anthropic = createAnthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
     const model = options.model ?? aiModelId();
     const usage = { inputTokens: 0, outputTokens: 0, webSearches: 0 };
@@ -88,8 +88,8 @@ export function createAnalyser(options: { model?: string; effort?: "low" | "medi
             {
               role: "user",
               content: [
-                ...(photo ? [{ type: "file" as const, mediaType: "image/jpeg", data: photo }] : []),
-                { type: "text" as const, text: userPrompt({ ...input, hasPhoto: photo !== null }) },
+                ...photos.map((data) => ({ type: "file" as const, mediaType: "image/jpeg", data })),
+                { type: "text" as const, text: userPrompt({ ...input, photoCount: photos.length }) },
               ],
             },
           ],

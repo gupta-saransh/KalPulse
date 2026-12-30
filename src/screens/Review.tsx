@@ -119,7 +119,11 @@ function Editor({ meal, zone }: { meal: MealDto | null; zone: string }) {
       <Header title={isSaved ? MEAL_LABELS[type] : estimate.isPending ? "Reading the plate" : "Check and save"} back={back}>
         {meal?.hasPhoto && (
           <div className="relative overflow-hidden rounded-xl mt-3">
-            <img src={`/api/meals/${meal.id}/photo`} alt="Your meal" className="w-full h-52 object-cover block bg-board-line" />
+            <div className="flex gap-2 overflow-x-auto snap-x snap-mandatory">
+              {Array.from({ length: meal.photoCount }, (_, i) => (
+                <img key={i} src={`/api/meals/${meal.id}/photo/${i}`} alt={meal.photoCount > 1 ? `Photo ${i + 1} of your meal` : "Your meal"} className={`${meal.photoCount > 1 ? "w-[86%]" : "w-full"} h-52 shrink-0 snap-start object-cover block rounded-xl bg-board-line`} />
+              ))}
+            </div>
             {estimate.isPending && <span className="scan absolute inset-x-0 h-[3px]" style={{ background: "var(--neon)", boxShadow: "0 0 22px 5px var(--neon)" }} />}
           </div>
         )}

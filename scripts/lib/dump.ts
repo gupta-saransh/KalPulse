@@ -25,6 +25,10 @@ export interface Dump {
   tables: Partial<Record<Name, Record<string, unknown>[]>>;
 }
 
+/** Older backups have no list of extra photos. */
+export const photoPathsIn = (dump: Dump): string[] =>
+  (dump.tables.meals ?? []).flatMap((m) => [m.photoPath, ...((m.morePhotoPaths as unknown[] | undefined) ?? [])]).filter((p) => typeof p === "string");
+
 export async function dumpAll(db: Db): Promise<Dump> {
   const tables: Dump["tables"] = {};
   for (const name of Object.keys(TABLES) as Name[]) tables[name] = await db.select().from(TABLES[name]);

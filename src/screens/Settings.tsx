@@ -1,14 +1,16 @@
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { Link, Navigate, Route, Routes } from "react-router";
+import { MEAL_TIMES, MEAL_TYPES } from "../../shared/api.js";
 import type { FoodDto, FoodInput, SavedMealDto, SyncTokenDto, UnitDto } from "../../shared/api.js";
 import { FoodPicker } from "../components/FoodPicker.js";
 import { NextIcon, PlusIcon } from "../components/Icons.js";
 import { ProfileForm, type ProfileValues } from "../components/ProfileForm.js";
 import { DeleteButton, Field, FormError, Header, Loading, NumberInput, Problem, Segments, Sheet, toast } from "../components/ui.js";
 import { api } from "../lib/api.js";
-import { one, whole } from "../lib/format.js";
+import { clock, MEAL_LABELS, one, whole } from "../lib/format.js";
 import { useMe, useProfile, useRefresh, useSaved, useSyncToken, useUnits } from "../lib/queries.js";
+import { currentDevice, enableReminders, forgetDevice } from "../lib/push.js";
 import { getTheme, setTheme, type Theme } from "../lib/theme.js";
 
 export default function Settings() {
@@ -20,6 +22,7 @@ export default function Settings() {
         <Route path="regulars" element={<Regulars />} />
         <Route path="units" element={<Units />} />
         <Route path="foods" element={<Foods />} />
+        <Route path="reminders" element={<Reminders />} />
         <Route path="sync" element={<Sync />} />
         <Route path="export" element={<Export />} />
         <Route path="*" element={<Navigate to="/settings" replace />} />
@@ -33,6 +36,7 @@ const LINKS = [
   ["regulars", "Regular meals", "Meals you log in one tap"],
   ["units", "My units", "Your katori, your glass"],
   ["foods", "Foods", "Add your own, or fix one"],
+  ["reminders", "Meal reminders", "Four a day, at your meal times"],
   ["sync", "iPhone sync", "Steps and workouts from Health"],
   ["export", "Export my data", "JSON or CSV"],
 ] as const;
@@ -41,7 +45,7 @@ function Menu() {
   const me = useMe();
   const client = useQueryClient();
   const [theme, setLocal] = useState<Theme>(getTheme());
-  const logout = useMutation({ mutationFn: () => api.post("/auth/logout"), onSuccess: () => { client.clear(); client.setQueryData(["me"], null); } });
+  const logout = useMutation({ mutationFn: async () => { await forgetDevice().catch(() => undefined); return api.post("/auth/logout"); }, onSuccess: () => { client.clear(); client.setQueryData(["me"], null); } });
   return (
     <main>
       <Header title="Settings" back="/"><p className="text-board-dim mt-1">{me.data?.user.name}, {me.data?.user.email}</p></Header>
@@ -199,6 +203,44 @@ function FoodForm({ food, done }: { food: FoodDto | null; done: () => void }) {
 }
 
 const moment = (iso: string) => new Date(iso).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+
+function Reminders() {
+  const profile = useProfile();
+  const client = useQueryClient();
+  const device = useQuery({ queryKey: ["reminders"], queryFn: currentDevice, staleTime: 0, gcTime: 0 });
+  const key = useQuery({ queryKey: ["push-key"], staleTime: Infinity, queryFn: () => api.get<{ publicKey: string }>("/push/key") });
+  const after = { onSettled: () => client.invalidateQueries({ queryKey: ["reminders"] }) };
+  const toggle = useMutation({ mutationFn: (on: boolean) => (on ? enableReminders(key.data?.publicKey ?? "") : forgetDevice()), ...after });
+  const test = useMutation({ mutationFn: () => api.post("/push/test", { endpoint: device.data?.endpoint }), onSuccess: () => toast("Sent. It should arrive in a moment.") });
+  const state = device.data?.state;
+  const on = state === "on";
+  const ready = key.isSuccess && (on || state === "off");
+  return (
+    <main>
+      <Header title="Meal reminders" back="/settings" />
+      {key.isError ? <Problem error={key.error} retry={() => void key.refetch()} /> : device.isPending ? <Loading /> : (
+        <div className="pad pt-6 grid gap-5">
+          <button type="button" role="switch" aria-checked={on} className="row border-y border-line" disabled={!ready || toggle.isPending} onClick={() => toggle.mutate(!on)}>
+            <span className="flex-1"><span className="block font-semibold">Remind me on this phone</span><span className="block text-[14px] text-dim">{toggle.isPending ? "One moment" : on ? "On" : "Off"}</span></span>
+            <span className="switch" aria-hidden="true" />
+          </button>
+          {state === "install" && <p className="border-l-4 border-warm pl-4">Add KalPulse to your Home Screen first: in Safari, tap Share, then Add to Home Screen. Open it from the new icon and come back here.</p>}
+          {state === "blocked" && <p className="border-l-4 border-warm pl-4">Notifications are blocked for KalPulse. Turn them on in iPhone Settings, under Notifications, then come back.</p>}
+          {state === "unsupported" && <p className="border-l-4 border-warm pl-4">This browser cannot receive reminders.</p>}
+          <div>
+            <h2 className="h2">Times</h2>
+            <div className="rows mt-1">
+              {[...MEAL_TYPES].sort((a, b) => MEAL_TIMES[a].localeCompare(MEAL_TIMES[b])).map((t) => <div key={t} className="row"><span className="flex-1">{MEAL_LABELS[t]}</span><span className="sign num text-[22px]">{clock(MEAL_TIMES[t])}</span></div>)}
+            </div>
+            <p className="text-dim text-[14px] mt-3">{profile.data ? `In your time zone, ${profile.data.profile.timeZone.replaceAll("_", " ")}. ` : ""}They can arrive up to half an hour late, or later on a busy day. No reminder comes for a meal you already logged.</p>
+          </div>
+          <FormError error={toggle.error ?? test.error} />
+          {on && <button type="button" className="btn" disabled={test.isPending} onClick={() => test.mutate()}>Send a test</button>}
+        </div>
+      )}
+    </main>
+  );
+}
 
 function Sync() {
   const client = useQueryClient();

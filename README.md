@@ -23,7 +23,7 @@ npm run dev              # app on port 5173, API on port 8787
 | `AI_DAILY_LIMIT` | AI estimates per person per day | 30 |
 | `BLOB_STORE_ID` | Set by Vercel when you connect a **private** Blob store. Do not type it yourself | No photos when deployed. On a PC they go to `.data/photos` |
 | `BLOB_READ_WRITE_TOKEN` | Only for backup and restore of live photos from a PC. Leave it out of Vercel | Nothing changes on the live site |
-| `CRON_SECRET` | Any long random text. Vercel sends it to the daily clean-up | Abandoned drafts are hidden but not deleted |
+| `CRON_SECRET` | Any long random text. Used by the daily clean-up and the meal reminders | Abandoned drafts are hidden but not deleted, and no reminders are sent |
 
 For branded, packaged and restaurant food the AI also searches the web. That costs about one cent per search, on top of tokens, and must be allowed in the Anthropic Console. Without it, estimates still work but know less about packs.
 
@@ -34,6 +34,16 @@ For branded, packaged and restaurant food the AI also searches the web. That cos
 3. Under **Settings > Environment Variables**, add the variables above.
 4. Deploy, open the site and create both accounts. **Do this straight away:** registration is open to anyone until two accounts exist, then the server closes it.
 5. On each iPhone, open the site in Safari, tap **Share > Add to Home Screen**, and log in from the new icon.
+
+## Meal reminders
+
+`.github/workflows/reminders.yml` calls the site every half hour, and the site sends the reminders that are due.
+
+1. Set `CRON_SECRET` in Vercel and redeploy.
+2. In GitHub, open **Settings > Secrets and variables > Actions** and add a repository secret named `CRON_SECRET` with the same value. If the site moves, add a variable named `APP_URL` with the new address.
+3. On each iPhone, open KalPulse from its Home Screen icon, go to **Settings > Meal reminders** and turn them on. Tap **Send a test**.
+
+GitHub can run a schedule late, or skip a run when it is busy. A reminder more than 90 minutes late is not sent. In a public repository GitHub also stops schedules after 60 days without a commit. Turn it back on under **Actions > Meal reminders**.
 
 ## Commands
 

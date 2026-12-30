@@ -80,7 +80,7 @@ await Promise.all(
       try {
         const photo = new Uint8Array(await readFile(path.join(FOLDER, path.basename(meal.file))));
         const { meal: ai, usage } = await createAnalyser({ model })({
-          photo, hasPhoto: true, description: words ? meal.description : "", mealType: "lunch", units: [], answer: null,
+          photos: [photo], description: words ? meal.description : "", mealType: "lunch", units: [], corrections: [], answer: null,
         });
         const guess = ai.items.reduce((a, i) => a + i.kcal, 0);
         results.push({ ...base, guess, input: usage.inputTokens, output: usage.outputTokens, searches: usage.webSearches });
