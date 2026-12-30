@@ -3,8 +3,10 @@ import type { AiMeal } from "../server/ai/analyse-meal.js";
 import { createApp } from "../server/app.js";
 import { createDb, type Db } from "../server/db/client.js";
 import { foods, meals, users } from "../server/db/schema.js";
+import { hashPassword } from "../server/lib/password.js";
 import type { PhotoStore } from "../server/lib/photos.js";
 import { cleanUp } from "../server/services/cleanup.js";
+import { sendReminders } from "../server/services/reminders.js";
 import { MAX_ACCOUNTS } from "../shared/api.js";
 import { loadEnv } from "./lib/env.js";
 
@@ -20,7 +22,7 @@ const totals = async () => {
   return { users: await n(users), meals: await n(meals), foods: await n(foods) };
 };
 const before = await totals();
-if (before.users >= MAX_ACCOUNTS) console.log("Both accounts exist, so registration will be refused. That is correct.");
+const full = before.users >= MAX_ACCOUNTS;
 let failed = 0;
 
 try {
@@ -62,7 +64,9 @@ try {
     };
     const now = new Date().toISOString();
     const login = { email: `smoke-${Date.now()}@example.com`, password: "smoke test password", name: "Smoke" };
-    await call("POST", "/auth/register", login, 201);
+    await call("POST", "/auth/register", login, full ? 403 : 201);
+    // With both accounts taken, the test user is added directly. It is rolled back too.
+    if (full) await tx.insert(users).values({ email: login.email, name: login.name, passwordHash: await hashPassword(login.password) });
     await call("POST", "/auth/login", login, 200);
     await call("PUT", "/profile", { heightCm: 170, birthDate: "1995-01-01", sexForFormula: "male", activityLevel: "light", goalWeightKg: 70, targetPaceKgPerWeek: 0.4, calorieTargetOverride: null, timeZone: "Asia/Kolkata", weightKg: 80 }, 200);
     const form = new FormData();
@@ -97,6 +101,14 @@ try {
     await call("GET", "/export/kalpulse.json", null, 200);
     await call("DELETE", `/meals/${draft.id}`, null, 200);
     await cleanUp(inside, photos);
+    const device = { endpoint: "https://web.push.apple.com/smoke", keys: { p256dh: "k", auth: "a" } };
+    await call("GET", "/push/key", null, 200);
+    await call("POST", "/push/devices", device, 201);
+    await call("POST", "/push/test", device, 200);
+    // 08:35 in Kolkata, on a day with no meals.
+    const { sent } = await sendReminders(inside, async () => "sent", "https://smoke.test", new Date("2020-01-01T03:05:00Z"));
+    if (sent !== 1) failed += 1;
+    console.log(`${sent === 1 ? "ok  " : "FAIL"} reminder sent to ${sent}`);
     await call("POST", "/auth/logout", null, 200);
     await call("GET", "/me", null, 401);
     throw new RollBack();
